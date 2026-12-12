@@ -1,6 +1,7 @@
 // Sign-in state: pending authorize requests, one-time authorization codes, and access tokens.
 // Every adapter exposes the same async interface, so the issuer does not know where rows live:
-//   put(key, value, ttlMs), take(key) -> value | null (single use), peek(key) -> value | null, ping()
+//   put(key, value, ttlMs), take(key) -> value | null (single use), peek(key) -> value | null,
+//   claim(key, ttlMs) -> true only on the first claim, ping()
 // memoryStore is for tests and a throwaway local run. sqlStore persists rows in SQLite (Node host,
 // node:sqlite) or Cloudflare D1 (Worker host). Both use the table in STATE_SCHEMA.
 
@@ -32,6 +33,12 @@ export function memoryStore(now = () => Date.now()) {
       const row = rows.get(key)
       if (!row || row.exp < now()) return null
       return row.value
+    },
+    async claim(key, ttlMs) {
+      const row = rows.get(key)
+      if (row && row.exp >= now()) return false
+      rows.set(key, { value: true, exp: now() + ttlMs })
+      return true
     },
     async ping() {
       return true
@@ -67,6 +74,15 @@ export function sqlStore(executor, kind, now = () => Date.now()) {
       )
       if (!row || Number(row.expires_at) < now()) return null
       return JSON.parse(row.value)
+    },
+    async claim(key, ttlMs) {
+      const at = now()
+      await executor.run("DELETE FROM sign_in_state WHERE expires_at < ?", at)
+      const row = await executor.first(
+        "INSERT INTO sign_in_state (kind, key, value, expires_at) VALUES (?, ?, ?, ?) ON CONFLICT(kind, key) DO NOTHING RETURNING key",
+        kind, key, "1", at + ttlMs,
+      )
+      return Boolean(row)
     },
     async ping() {
       await executor.first("SELECT COUNT(*) AS n FROM sign_in_state WHERE expires_at < ?", 0)

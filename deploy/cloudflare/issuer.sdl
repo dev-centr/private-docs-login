@@ -24,6 +24,13 @@ github {
   client-secret-env "PRIVATE_DOCS_LOGIN_GITHUB_CLIENT_SECRET"
 }
 
+// Self-service client registration. The Worker secret is v<N>:<base64url of at least 32 random bytes>.
+// During a rotation, set previous-client-key-env to the old secret until issued clients are replaced.
+registration {
+  client-key-env "PRIVATE_DOCS_LOGIN_CLIENT_KEY"
+  previous-client-key-env "PRIVATE_DOCS_LOGIN_CLIENT_KEY_PREVIOUS"
+}
+
 // The Cloudflare Access identity provider for DevCentr team docs.
 client {
   id "cloudflare-access"

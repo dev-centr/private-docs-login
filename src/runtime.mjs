@@ -1,7 +1,7 @@
 // Runtime config from parsed SDL and an environment object. No filesystem or Node-only import, so the
 // Node host and the Cloudflare Worker host build the issuer the same way.
 import { asList } from "./sdl.mjs"
-import { importSigningKey, publicJwkFromPem } from "./codec.mjs"
+import { base64UrlToBytes, importSigningKey, publicJwkFromPem } from "./codec.mjs"
 
 export function describeConfig(raw) {
   if (!raw || typeof raw.issuer !== "string" || !raw.issuer) {
@@ -58,6 +58,55 @@ export function statePath(raw, env) {
   return env[name] || ""
 }
 
+function parseClientKey(value, envName) {
+  const match = /^v([1-9]\d*):([A-Za-z0-9_-]+)$/.exec(String(value || ""))
+  if (!match) {
+    throw new Error(`${envName} must be v<N>:<base64url of at least 32 random bytes>`)
+  }
+  let bytes
+  try {
+    bytes = base64UrlToBytes(match[2])
+  } catch {
+    throw new Error(`${envName} must be v<N>:<base64url of at least 32 random bytes>`)
+  }
+  if (bytes.length < 32) {
+    throw new Error(`${envName} must be v<N>:<base64url of at least 32 random bytes>`)
+  }
+  return { version: Number(match[1]), bytes }
+}
+
+// Optional. Absent block means registration stays off and sign-in state is stored as before.
+export function registrationFrom(raw, env) {
+  const block = raw.registration
+  if (!block) return null
+  const keyEnv = block["client-key-env"]
+  if (!keyEnv || typeof keyEnv !== "string") {
+    throw new Error("registration.client-key-env must name the environment variable that holds the client key")
+  }
+  const current = parseClientKey(envValue(env, keyEnv), keyEnv)
+  const keys = new Map([[current.version, current.bytes]])
+  const previousEnv = block["previous-client-key-env"]
+  if (previousEnv) {
+    const previousValue = typeof env[previousEnv] === "string" ? env[previousEnv].trim() : env[previousEnv]
+    if (previousValue) {
+      const previous = parseClientKey(previousValue, previousEnv)
+      if (previous.version === current.version) {
+        throw new Error(`${previousEnv} must use a different key version from ${keyEnv}`)
+      }
+      keys.set(previous.version, previous.bytes)
+    }
+  }
+  const revoked = new Set()
+  for (const entry of asList(block.revoked)) {
+    const hex = String(entry || "").trim().toLowerCase()
+    if (!/^[0-9a-f]{64}$/.test(hex)) {
+      throw new Error("registration.revoked must be a SHA-256 hex digest of a client id")
+    }
+    revoked.add(hex)
+  }
+  return { keys, currentVersion: current.version, revoked }
+}
+
 export async function buildRuntime(raw, env, { readText } = {}) {
   const described = describeConfig(raw)
   const listen = raw.listen || {}
@@ -111,5 +160,6 @@ export async function buildRuntime(raw, env, { readText } = {}) {
     clients,
     github,
     gitlab,
+    registration: registrationFrom(raw, env),
   }
 }

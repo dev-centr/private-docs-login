@@ -70,7 +70,7 @@ export function createGithubForge(options) {
       url.searchParams.set("allow_signup", "false")
       return url.toString()
     },
-    async complete({ code, redirectUri }) {
+    async exchangeCode({ code, redirectUri }) {
       const tokenRes = await options.fetchImpl(`${web}/login/oauth/access_token`, {
         method: "POST",
         headers: {
@@ -88,14 +88,30 @@ export function createGithubForge(options) {
       if (!tokenRes.ok) throw new Error(`GitHub token responded ${tokenRes.status}`)
       const token = await tokenRes.json()
       if (!token.access_token) throw new Error("GitHub token response had no access token")
-      const userRes = await options.fetchImpl(`${api}/user`, { headers: apiHeaders(token.access_token) })
+      return token.access_token
+    },
+    async userFromToken(accessToken) {
+      const userRes = await options.fetchImpl(`${api}/user`, { headers: apiHeaders(accessToken) })
       if (!userRes.ok) throw new Error(`GitHub user responded ${userRes.status}`)
-      const user = await userRes.json()
-      const email = await fetchPrimaryEmail({ fetchImpl: options.fetchImpl, apiBase: api, accessToken: token.access_token })
+      return userRes.json()
+    },
+    async orgMembership(accessToken, org) {
+      const res = await options.fetchImpl(
+        `${api}/user/memberships/orgs/${encodeURIComponent(org)}`,
+        { headers: apiHeaders(accessToken) },
+      )
+      let body = null
+      try { body = await res.json() } catch { body = null }
+      return { status: res.status, body }
+    },
+    async complete({ code, redirectUri }) {
+      const accessToken = await this.exchangeCode({ code, redirectUri })
+      const user = await this.userFromToken(accessToken)
+      const email = await fetchPrimaryEmail({ fetchImpl: options.fetchImpl, apiBase: api, accessToken })
       const groups = await listInstalledOrganizations({
         fetchImpl: options.fetchImpl,
         apiBase: api,
-        accessToken: token.access_token,
+        accessToken,
         appId: options.appId,
       })
       return {

@@ -4,8 +4,8 @@
 :page-audience: Maintainers and readers tracking functional history of this component
 :page-usage-context: Timeline index on the Dev-Centr docs hub; detail pages under changelog-details inherit this audience
 :page-orig-author: Ryan Johnson
-:page-last-author: name=Ryan Johnson; harness=Grok Bot; model=unknown
-:page-last-edited: 2026-11-25
+:page-last-author: name=Ryan Johnson; harness=Cursor; model=grok-4.7
+:page-last-edited: 2026-12-12
 
 ifndef::page-context-active[]
 [.page-context.page-context-lead]
@@ -17,6 +17,16 @@ Latest contributor:: {page-last-author}
 Last updated:: {page-last-edited}
 ****
 endif::[]
+
+== 2026-12-12
+
+=== Self-service client registration
+
+* When the config has a `registration` block, `/register` issues a client id and a client secret for a static site after GitHub sign-in. The issuer stores nothing about the site. The secret is shown once.
+* Client ids are self-describing. Static `client` blocks keep their ids, secrets, and exact redirect check. Without the block, behavior is unchanged.
+* With registration on, authorize state, codes, and access tokens are sealed. The store keeps only used-code ids for 5 minutes. In-flight unsealed sign-ins from the previous code still finish.
+* An organization-restricted client admits members of that organization after the app is installed. A personal client admits only the GitHub user who registered it.
+* Detail: xref:changelog-details/2026-12-12 - self-service-client-registration.adoc[Self-service client registration].
 
 == 2026-11-25
 

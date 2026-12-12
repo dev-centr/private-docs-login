@@ -3,8 +3,8 @@
 :page-audience: Organization administrators
 :page-usage-context: How-to on the Dev-Centr docs hub for installing the published GitHub App, pointing a documentation site at the issuer, and hosting an issuer
 :page-orig-author: Grok 4.7 on behalf of Ryan Johnson
-:page-last-author: name=Ryan Johnson; harness=Grok Bot; model=unknown
-:page-last-edited: 2026-11-25
+:page-last-author: name=Ryan Johnson; harness=Cursor; model=grok-4.7
+:page-last-edited: 2026-12-12
 
 ifndef::page-context-active[]
 [.page-context.page-context-lead]
@@ -83,6 +83,35 @@ That extension puts the link on each page of the public site.
 The link opens the private or team site.
 facto-stack includes Related Docs.
 Readers still sign in through this issuer.
+
+== Register a site
+
+When the issuer has a `registration` block, the person who runs a static site can open `{issuer}/register`.
+Any static site can use the credentials, including one behind Cloudflare Access.
+An Antora docs site is one example.
+
+The page asks who may sign in: members of a GitHub organization, or only the person registering a personal site.
+It asks for the site's redirect URLs, one per line.
+For Cloudflare Access the redirect URL is `https://<team>.cloudflareaccess.com/cdn-cgi/access/callback`.
+
+Continue to GitHub and sign in.
+An organization site requires an owner of that organization.
+The issuer then shows a client id and a client secret once.
+It does not keep the secret.
+Losing the secret means registering again.
+
+The result page also lists the Auth URL, Token URL, Certificate URL, and discovery URL, the scopes `openid email`, and the groups claim value the site should require (`github:github.com:<organization>` or `github:github.com:<login>`).
+
+A static `client` block in the issuer config still works the same way.
+Registering a site does not switch a live Cloudflare Access identity provider.
+
+== What the issuer stores
+
+Without a `registration` block, the issuer stores pending sign-in requests, one-time codes, and access tokens until they expire.
+
+With registration on, those values are sealed and travel with the sign-in.
+The only rows written are used-code ids, kept for 5 minutes so a code cannot be redeemed twice.
+The issuer stores nothing about a registered site.
 
 == How login works
 
@@ -234,7 +263,7 @@ This repository does not ship that adapter.
 [[pages]]
 == Pages the issuer serves
 
-Readers see a few HTML pages: the acceptance page before GitHub or GitLab, the forge chooser, the page GitHub opens after an install (`/github/setup`), and the pages that explain why a sign-in stopped.
+Readers see a few HTML pages: the acceptance page before GitHub or GitLab, the forge chooser, the page GitHub opens after an install (`/github/setup`), `/register` when registration is configured, and the pages that explain why a sign-in stopped.
 They share one layout and one stylesheet, follow the system light or dark setting, and say what happened and what to do next.
 
 * The stylesheet, the Space Grotesk font (SIL Open Font License 1.1, Latin subset, about 22 KB), and the logo are served by the issuer itself under `/assets/`, with content-hashed names. No font or stylesheet loads from another host.

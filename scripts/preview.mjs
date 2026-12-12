@@ -3,7 +3,7 @@
 // needed. Not a host: it signs with a throwaway key and keeps state in memory.
 //   node scripts/preview.mjs [--port 4199]
 // Pages: /github/setup?installation_id=185715645&setup_action=install, /authorize (acceptance),
-// /preview/not-installed, /preview/no-email, /preview/error, /preview/bad-redirect, /preview/chooser
+// /register, /preview/not-installed, /preview/no-email, /preview/error, /preview/bad-redirect, /preview/chooser
 import { createServer } from "node:http"
 import { createIssuer } from "../src/issuer.mjs"
 
@@ -22,6 +22,9 @@ const forge = {
   host: "github.com",
   installUrl: "https://github.com/apps/private-docs-login/installations/new",
   async authorizationUrl({ redirectUri, state }) { return `${redirectUri}?code=preview&state=${state}` },
+  async exchangeCode() { return "preview-token" },
+  async userFromToken() { return { id: 1, login: "ada" } },
+  async orgMembership() { return { status: 200, body: { state: "active", role: "admin", organization: { login: "dev-centr" } } } },
   async complete() {
     if (mode === "error") throw new Error("preview failure")
     if (mode === "not-installed") return { subject: "1", username: "ada", email: "ada@example.com", emailVerified: true, groups: [] }
@@ -29,10 +32,12 @@ const forge = {
     return { subject: "1", username: "ada", email: "ada@example.com", emailVerified: true, groups: ["dev-centr"] }
   },
 }
+const previewKey = Uint8Array.from({ length: 32 }, () => 7)
+const previewRegistration = { keys: new Map([[1, previewKey]]), currentVersion: 1, revoked: new Set() }
 const gitlab = { ...forge, id: "gitlab", label: "GitLab (gitlab.com)", host: "gitlab.com", instanceUrl: "https://gitlab.com" }
 const client = { id: "preview", secret: "preview", redirectUris: [`${base}/preview/done`] }
-const single = createIssuer({ issuer: base, privateKey: pair.privateKey, publicJwk: { ...jwk, kid: "preview" }, kid: "preview", clients: [client], github: forge })
-const both = createIssuer({ issuer: base, privateKey: pair.privateKey, publicJwk: { ...jwk, kid: "preview" }, kid: "preview", clients: [client], github: forge, gitlab: [gitlab] })
+const single = createIssuer({ issuer: base, privateKey: pair.privateKey, publicJwk: { ...jwk, kid: "preview" }, kid: "preview", clients: [client], github: forge, registration: previewRegistration })
+const both = createIssuer({ issuer: base, privateKey: pair.privateKey, publicJwk: { ...jwk, kid: "preview" }, kid: "preview", clients: [client], github: forge, gitlab: [gitlab], registration: previewRegistration })
 const authorize = `${base}/authorize?client_id=preview&redirect_uri=${encodeURIComponent(`${base}/preview/done`)}&scope=openid%20email&forge=github`
 
 async function flow(which) {

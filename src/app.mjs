@@ -20,5 +20,6 @@ export function issuerFromRuntime(runtime, { fetchImpl, stores, now } = {}) {
     gitlab,
     stores,
     now,
+    registration: runtime.registration || null,
   })
 }

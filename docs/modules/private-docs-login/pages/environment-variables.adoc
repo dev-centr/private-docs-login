@@ -3,8 +3,8 @@
 :page-audience: Site operators
 :page-usage-context: Reference of environment names on the Dev-Centr docs hub
 :page-orig-author: Grok 4.7 on behalf of Ryan Johnson
-:page-last-author: name=Ryan Johnson; harness=Grok Bot; model=unknown
-:page-last-edited: 2026-11-25
+:page-last-author: name=Ryan Johnson; harness=Cursor; model=grok-4.7
+:page-last-edited: 2026-12-12
 
 ifndef::page-context-active[]
 [.page-context.page-context-lead]
@@ -110,4 +110,16 @@ On the Worker, every name above is a Worker secret, not a process variable.
 | Yes, if that `client` block is kept
 | Token requests for client id `generic-rp` fail.
 | Choose a secret locally and configure the same value on the relying party.
+
+| `PRIVATE_DOCS_LOGIN_CLIENT_KEY`
+| Client key for self-service registration. Format `v<N>:<base64url>`, where `N` is a positive integer version and the payload is at least 32 random bytes. Named by `registration.client-key-env`. On the Worker this is a Worker secret. Keep a copy in a password manager.
+| Yes, when the `registration` block is present
+| The process refuses to start if the block is present. Without the block, `/register` is absent and static clients keep working.
+| Generate 32 random bytes, encode them as base64url, and prefix `v1:` (or the next version). Example shape only: `v1:` plus the encoded bytes. Set it in the process environment or as a Worker secret. Do not commit it.
+
+| `PRIVATE_DOCS_LOGIN_CLIENT_KEY_PREVIOUS`
+| Previous client key during a rotation. Same format as `PRIVATE_DOCS_LOGIN_CLIENT_KEY`, and the version must differ. Named by `registration.previous-client-key-env`.
+| No
+| Only the current key is used. Clients issued under a removed previous key stop working.
+| To rotate: move the current value to this name, set a new current key with a higher version, and keep the previous value until previously issued client secrets can be replaced. Then remove this variable.
 |===

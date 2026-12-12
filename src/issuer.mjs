@@ -1,5 +1,7 @@
 import { hostOf, parseBasicClient, pkceS256, randomId, secretsEqual, signJwt } from "./codec.mjs"
-import { badRedirectPage, chooserPage, connectAcceptancePage, forgeErrorPage, installSetupPage, noVerifiedEmailPage, pageCsp, refusalPage } from "./html.mjs"
+import { mintClient, orgLoginOk, resolveClient, validateRedirectList } from "./clients.mjs"
+import { deriveSealKeys, open, seal } from "./seal.mjs"
+import { badRedirectPage, chooserPage, connectAcceptancePage, forgeErrorPage, installSetupPage, noVerifiedEmailPage, orgRestrictedPage, pageCsp, refusalPage, registerCredentialsPage, registerFormPage, registerOwnerPage, userRestrictedPage } from "./html.mjs"
 import { assetResponse } from "./assets.mjs"
 import { memoryStore } from "./store.mjs"
 
@@ -17,6 +19,7 @@ export function createIssuer(options) {
   const signingKeys = [options.publicJwk, ...(options.previousPublicJwks || [])].filter(Boolean)
   const issuer = options.issuer.replace(/\/$/, "")
   const groupsClaim = options.groupsClaim || "groups"
+  const registration = options.registration || null
   const providers = [
     ...(options.github ? [options.github] : []),
     ...((options.gitlab || [])),
@@ -27,6 +30,13 @@ export function createIssuer(options) {
     try { return new URL(provider.instanceUrl || `https://${provider.host}`).origin } catch { return "" }
   }).filter(Boolean))]
   const csp = pageCsp(formOrigins)
+
+  let sealKeysReady = null
+  function sealKeys() {
+    if (!registration) return Promise.resolve(null)
+    if (!sealKeysReady) sealKeysReady = deriveSealKeys(registration)
+    return sealKeysReady
+  }
 
   async function handle(request) {
     const response = await route(request)
@@ -53,6 +63,8 @@ export function createIssuer(options) {
         setupAction: url.searchParams.get("setup_action") || "",
       })
     }
+    if (request.method === "GET" && url.pathname === "/register") return registerPage()
+    if (request.method === "GET" && url.pathname === "/register/start") return registerStart(url)
     if (request.method === "GET" && url.pathname === "/authorize") return authorize(url)
     if (request.method === "GET" && (url.pathname === "/github/callback" || url.pathname === "/gitlab/callback")) {
       return callback(url)
@@ -64,9 +76,62 @@ export function createIssuer(options) {
     return json({ error: "not_found" }, 404)
   }
 
+  async function findClient(id) {
+    const listed = (options.clients || []).find((client) => client.id === id)
+    if (listed) return listed
+    if (registration) return resolveClient(registration, id)
+    return null
+  }
+
+  async function expectedSecret(client) {
+    if (!client) return ""
+    if (client.dynamic) return client.expectedSecret()
+    return client.secret
+  }
+
+  function registerPage() {
+    if (!registration) return json({ error: "not_found" }, 404)
+    return registerFormPage()
+  }
+
+  async function registerStart(url) {
+    if (!registration) return json({ error: "not_found" }, 404)
+    const kind = url.searchParams.get("kind") || ""
+    const org = (url.searchParams.get("org") || "").trim()
+    const rdText = url.searchParams.get("rd") || ""
+    const lines = rdText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+    const form = { kind: kind === "user" ? "user" : "org", org, rd: rdText }
+    if (kind !== "org" && kind !== "user") {
+      return registerFormPage({ ...form, error: "Choose who may sign in: members of an organization, or only you." })
+    }
+    if (kind === "org" && !orgLoginOk(org)) {
+      return registerFormPage({ ...form, error: "Enter a GitHub organization login. Use letters, digits, and hyphens, starting with a letter or digit." })
+    }
+    const rd = validateRedirectList(lines)
+    if (!rd) {
+      return registerFormPage({ ...form, error: "Enter one to ten redirect URLs, one per line. Use https, or http only for localhost or 127.0.0.1. Do not include a hash or a username." })
+    }
+    const github = options.github
+    if (!github) return json({ error: "invalid_request", error_description: "GitHub is not configured" }, 400)
+    const keys = await sealKeys()
+    const state = await seal(keys, registration.currentVersion, {
+      typ: "state",
+      p: "register",
+      kind,
+      org: kind === "org" ? org : "",
+      rd,
+      exp: now() + REQUEST_TTL,
+    })
+    const location = await github.authorizationUrl({
+      redirectUri: `${issuer}/github/callback`,
+      state,
+    })
+    return redirect(location)
+  }
+
   async function authorize(url) {
     const params = url.searchParams
-    const client = findClient(options.clients, params.get("client_id"))
+    const client = await findClient(params.get("client_id"))
     if (!client) return json({ error: "unauthorized_client" }, 400)
     const redirectUri = params.get("redirect_uri") || ""
     if (!client.redirectUris.includes(redirectUri)) return badRedirectPage()
@@ -107,8 +172,7 @@ export function createIssuer(options) {
         instance: provider.instanceUrl || "",
       })
     }
-    const state = randomId()
-    await requests.put(state, {
+    const pending = {
       clientId: client.id,
       redirectUri,
       clientState: params.get("state") || "",
@@ -117,7 +181,15 @@ export function createIssuer(options) {
       codeChallengeMethod: params.get("code_challenge_method") || "",
       providerId: provider.id,
       instanceUrl: provider.instanceUrl || "",
-    }, REQUEST_TTL)
+    }
+    let state
+    if (registration) {
+      const keys = await sealKeys()
+      state = await seal(keys, registration.currentVersion, { typ: "state", ...pending, exp: now() + REQUEST_TTL })
+    } else {
+      state = randomId()
+      await requests.put(state, pending, REQUEST_TTL)
+    }
     const location = await provider.authorizationUrl({
       redirectUri: `${issuer}${provider.id === "github" ? "/github/callback" : "/gitlab/callback"}`,
       state,
@@ -125,10 +197,94 @@ export function createIssuer(options) {
     return redirect(location)
   }
 
+  async function pendingFromState(state) {
+    if (registration && String(state).startsWith("s")) {
+      const opened = await open(await sealKeys(), state, "state", now())
+      if (opened) return opened
+    }
+    return requests.take(state)
+  }
+
+  async function registerCallback(pending, url) {
+    const github = options.github
+    if (!github) return json({ error: "invalid_request" }, 400)
+    const code = url.searchParams.get("code")
+    if (!code) return forgeErrorPage(github.label)
+    let accessToken
+    let user
+    try {
+      accessToken = await github.exchangeCode({
+        code,
+        redirectUri: `${issuer}/github/callback`,
+      })
+      user = await github.userFromToken(accessToken)
+    } catch {
+      return forgeErrorPage(github.label)
+    }
+    const login = user && user.login ? String(user.login) : ""
+    if (!login) return forgeErrorPage(github.label)
+    let acct
+    if (pending.kind === "org") {
+      let membership
+      try {
+        membership = await github.orgMembership(accessToken, pending.org)
+      } catch {
+        return forgeErrorPage(github.label)
+      }
+      const body = membership.body || {}
+      const orgLogin = body.organization && body.organization.login ? String(body.organization.login) : ""
+      if (membership.status === 404 || membership.status === 403 || membership.status !== 200 || body.state !== "active" || body.role !== "admin" || !orgLogin) {
+        return registerOwnerPage({ org: orgLogin || pending.org, installUrl: github.installUrl })
+      }
+      acct = { t: "org", l: orgLogin, f: "github", h: "github.com" }
+    } else if (pending.kind === "user") {
+      acct = { t: "user", l: login, f: "github", h: "github.com" }
+    } else {
+      return json({ error: "invalid_request" }, 400)
+    }
+    const minted = await mintClient({ registration, rd: pending.rd, acct, now })
+    const groupsClaimValue = `github:github.com:${acct.l}`
+    return registerCredentialsPage({
+      issuer,
+      clientId: minted.clientId,
+      clientSecret: minted.clientSecret,
+      redirectUris: pending.rd,
+      groupsClaim: groupsClaimValue,
+    })
+  }
+
+  function groupsForClient(client, login, provider, names) {
+    const acct = client && client.acct
+    if (client && client.dynamic && acct && acct.t === "org") {
+      const match = names.find((name) => String(name).toLowerCase() === String(acct.l).toLowerCase())
+      if (!match) return { refuse: orgRestrictedPage({ org: acct.l, installUrl: provider.installUrl }) }
+      return { groups: [`github:${provider.host}:${match}`] }
+    }
+    if (client && client.dynamic && acct && acct.t === "user") {
+      if (String(login.username || "").toLowerCase() !== String(acct.l).toLowerCase()) {
+        return { refuse: userRestrictedPage() }
+      }
+      return { groups: [`github:${provider.host}:${login.username}`] }
+    }
+    if (names.length === 0) {
+      return {
+        refuse: refusalPage({
+          forge: provider.id,
+          installUrl: provider.installUrl,
+          optInUsername: provider.optInUsername,
+          instanceUrl: provider.instanceUrl,
+        }),
+      }
+    }
+    const prefix = provider.id === "github" ? "github" : "gitlab"
+    return { groups: names.map((name) => `${prefix}:${provider.host}:${name}`) }
+  }
+
   async function callback(url) {
     const state = url.searchParams.get("state") || ""
-    const pending = await requests.take(state)
+    const pending = await pendingFromState(state)
     if (!pending) return json({ error: "invalid_request", error_description: "unknown or expired sign-in" }, 400)
+    if (pending.p === "register") return registerCallback(pending, url)
     const provider = providers.find((item) => item.id === pending.providerId && (item.instanceUrl || "") === pending.instanceUrl)
     if (!provider) return json({ error: "invalid_request" }, 400)
     const code = url.searchParams.get("code")
@@ -142,30 +298,38 @@ export function createIssuer(options) {
     } catch {
       return forgeErrorPage(provider.label)
     }
-    const names = login.groups || []
-    if (names.length === 0) {
-      return refusalPage({
-        forge: provider.id,
-        installUrl: provider.installUrl,
-        optInUsername: provider.optInUsername,
-        instanceUrl: provider.instanceUrl,
-      })
-    }
+    const client = await findClient(pending.clientId)
+    const decided = groupsForClient(client, login, provider, login.groups || [])
+    if (decided.refuse) return decided.refuse
     // Cloudflare Access names readers by email, so a sign-in without a verified primary address stops here.
     if (!login.email || login.emailVerified !== true) {
       return noVerifiedEmailPage({ forge: provider.id, instanceUrl: provider.instanceUrl })
     }
     const prefix = provider.id === "github" ? "github" : "gitlab"
-    const groups = names.map((name) => `${prefix}:${provider.host}:${name}`)
-    const authCode = randomId()
-    await codes.put(authCode, {
+    const record = {
       ...pending,
       subject: `${prefix}:${provider.host}:${login.subject}`,
       username: login.username,
       email: login.email,
-      groups,
+      groups: decided.groups,
       forge: provider.id,
-    }, CODE_TTL)
+    }
+    delete record.typ
+    delete record.exp
+    delete record.p
+    let authCode
+    if (registration) {
+      const keys = await sealKeys()
+      authCode = await seal(keys, registration.currentVersion, {
+        typ: "code",
+        jti: randomId(),
+        ...record,
+        exp: now() + CODE_TTL,
+      })
+    } else {
+      authCode = randomId()
+      await codes.put(authCode, record, CODE_TTL)
+    }
     const dest = new URL(pending.redirectUri)
     dest.searchParams.set("code", authCode)
     if (pending.clientState) dest.searchParams.set("state", pending.clientState)
@@ -178,7 +342,17 @@ export function createIssuer(options) {
     const auth = await authenticateClient(request, form)
     if (auth.response) return auth.response
     const client = auth.client
-    const record = await codes.take(form.get("code") || "")
+    const presented = form.get("code") || ""
+    let record = null
+    if (registration) {
+      const opened = await open(await sealKeys(), presented, "code", now())
+      if (opened) {
+        const claimed = await codes.claim(opened.jti, CODE_TTL)
+        if (!claimed) return json({ error: "invalid_grant" }, 400)
+        record = opened
+      }
+    }
+    if (!record) record = await codes.take(presented)
     if (!record || record.clientId !== client.id) return json({ error: "invalid_grant" }, 400)
     if (form.get("redirect_uri") !== record.redirectUri) return json({ error: "invalid_grant" }, 400)
     if (record.codeChallenge) {
@@ -202,8 +376,18 @@ export function createIssuer(options) {
     }
     if (record.nonce) payload.nonce = record.nonce
     const idToken = await signJwt(options.privateKey, payload, options.kid)
-    const accessToken = randomId()
-    await accessTokens.put(accessToken, payload, TOKEN_TTL * 1000)
+    let accessToken
+    if (registration) {
+      const keys = await sealKeys()
+      accessToken = await seal(keys, registration.currentVersion, {
+        typ: "at",
+        ...payload,
+        exp: issued + TOKEN_TTL * 1000,
+      })
+    } else {
+      accessToken = randomId()
+      await accessTokens.put(accessToken, payload, TOKEN_TTL * 1000)
+    }
     return json({
       access_token: accessToken,
       token_type: "Bearer",
@@ -224,13 +408,13 @@ export function createIssuer(options) {
       if (form.has("client_id") && form.get("client_id") !== basic.id) {
         return { response: json({ error: "invalid_request", error_description: "client_id does not match the Authorization header" }, 400) }
       }
-      const client = findClient(options.clients, basic.id)
-      const ok = await secretsEqual(client ? client.secret : "", basic.secret)
+      const client = await findClient(basic.id)
+      const ok = await secretsEqual(await expectedSecret(client), basic.secret)
       if (!client || !ok) return { response: json({ error: "invalid_client" }, 401, challenge) }
       return { client }
     }
-    const client = findClient(options.clients, form.get("client_id"))
-    const ok = await secretsEqual(client ? client.secret : "", form.get("client_secret") || "")
+    const client = await findClient(form.get("client_id"))
+    const ok = await secretsEqual(await expectedSecret(client), form.get("client_secret") || "")
     if (!client || !ok) return { response: json({ error: "invalid_client" }, 401) }
     return { client }
   }
@@ -238,7 +422,9 @@ export function createIssuer(options) {
   async function userinfo(request) {
     const header = request.headers.get("authorization") || ""
     const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7) : ""
-    const payload = token ? await accessTokens.peek(token) : null
+    let payload = null
+    if (registration && token) payload = await open(await sealKeys(), token, "at", now())
+    if (!payload) payload = token ? await accessTokens.peek(token) : null
     if (!payload) return json({ error: "invalid_token" }, 401)
     return json({
       sub: payload.sub,
@@ -270,10 +456,6 @@ function jwks(keys) {
     status: 200,
     headers: { "content-type": "application/json", "cache-control": "public, max-age=300" },
   })
-}
-
-function findClient(clients, id) {
-  return (clients || []).find((client) => client.id === id) || null
 }
 
 function discovery(issuer, groupsClaim) {

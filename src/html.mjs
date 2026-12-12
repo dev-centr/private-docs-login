@@ -288,3 +288,99 @@ ${steps([
     lead: `${e(forge)} did not complete sign-in.`,
   })
 }
+
+export function orgRestrictedPage({ org, installUrl }) {
+  return htmlResponse(403, "This site is limited to one organization", `
+<h2>What to do next</h2>
+${steps([
+  `Sign in with a GitHub account that is a member of <span class="mono">${e(org)}</span>.`,
+  "If that organization has not installed Private Docs Login, ask an owner to install it.",
+  startAgain(),
+])}
+${installUrl ? `<div class="actions"><a class="button" href="${e(installUrl)}">Install Private Docs Login</a></div>` : ""}
+<p class="muted">This site admits only members of that organization, and only after the organization has installed the app.</p>`, {
+    eyebrow: "Sign-in stopped",
+    tone: "stop",
+    lead: "Private Docs Login could not sign you in. You are not a member of the organization this site requires, or that organization has not installed this GitHub App.",
+  })
+}
+
+export function userRestrictedPage() {
+  return htmlResponse(403, "This site is limited to one person", `
+<h2>What to do next</h2>
+${steps([
+  "Sign in with the GitHub account that registered this site.",
+  startAgain(),
+])}`, {
+    eyebrow: "Sign-in stopped",
+    tone: "stop",
+    lead: "Private Docs Login could not sign you in. This site admits only the GitHub user who registered it.",
+  })
+}
+
+export function registerFormPage({ error = "", kind = "org", org = "", rd = "" } = {}) {
+  const orgChecked = kind !== "user"
+  return htmlResponse(error ? 400 : 200, "Register a site", `
+${error ? `<p class="error">${e(error)}</p>` : ""}
+<p>This issues login credentials for a static site. Any static site can use them, including one behind Cloudflare Access. An Antora docs site is one example.</p>
+<p>The issuer stores nothing about the site. The credentials are shown once.</p>
+<form class="form" method="get" action="/register/start" toolname="register_site" tooldescription="Start GitHub sign-in to issue login credentials for a static site">
+<fieldset>
+<legend>Who may sign in</legend>
+<label class="choice"><input type="radio" name="kind" value="org"${orgChecked ? " checked" : ""}> Members of an organization</label>
+<label class="field">Organization login
+<input type="text" name="org" value="${e(org)}" autocomplete="off" spellcheck="false">
+</label>
+<label class="choice"><input type="radio" name="kind" value="user"${orgChecked ? "" : " checked"}> Only me (personal site)</label>
+</fieldset>
+<label class="field">Redirect URLs
+<textarea name="rd" rows="4">${e(rd)}</textarea>
+</label>
+<p class="muted">One URL per line. For Cloudflare Access the URL is <span class="mono">https://&lt;team&gt;.cloudflareaccess.com/cdn-cgi/access/callback</span>.</p>
+<div class="actions"><button class="button" type="submit">Continue to GitHub</button></div>
+</form>`, {
+    eyebrow: "Register a site",
+    lead: "Sign in with GitHub to receive a client id and a client secret for this issuer.",
+  })
+}
+
+export function registerOwnerPage({ org, installUrl }) {
+  return htmlResponse(403, "Only an organization owner can register this site", `
+<h2>What to do next</h2>
+${steps([
+  `Sign in as an owner of <span class="mono">${e(org)}</span>. GitHub reports that role as admin.`,
+  "Install Private Docs Login on that organization if it is not installed yet.",
+  "Open this registration page again and continue.",
+])}
+${installUrl ? `<div class="actions"><a class="button" href="${e(installUrl)}">Install Private Docs Login</a></div>` : ""}
+<p class="muted">A member who is not an owner cannot register a site for the organization. The app must also be installed on the organization before readers can sign in.</p>`, {
+    eyebrow: "Registration stopped",
+    tone: "stop",
+    lead: "Private Docs Login did not issue credentials. The person registering the site must be an owner of the organization, and the app must be installed on it.",
+  })
+}
+
+export function registerCredentialsPage({ issuer, clientId, clientSecret, redirectUris, groupsClaim }) {
+  const root = String(issuer).replace(/\/$/, "")
+  const redirects = (redirectUris || []).map((uri) => `<li class="mono">${e(uri)}</li>`).join("\n")
+  return htmlResponse(200, "Site credentials", `
+<p>Copy these values now. The issuer does not keep the client secret. If you lose it, register the site again.</p>
+<dl class="settings">
+<dt>Client id</dt><dd>${e(clientId)}</dd>
+<dt>Client secret</dt><dd>${e(clientSecret)}</dd>
+<dt>Auth URL</dt><dd>${e(root)}/authorize</dd>
+<dt>Token URL</dt><dd>${e(root)}/token</dd>
+<dt>Certificate URL</dt><dd>${e(root)}/jwks</dd>
+<dt>Discovery URL</dt><dd>${e(root)}/.well-known/openid-configuration</dd>
+<dt>Groups claim</dt><dd>${e(groupsClaim)}</dd>
+<dt>Scopes</dt><dd>openid email</dd>
+</dl>
+<h2>Redirect URLs</h2>
+<ul class="plain">
+${redirects}
+</ul>
+<p class="muted">The site should require the groups claim value above. The scopes are openid email.</p>`, {
+    eyebrow: "Registration finished",
+    lead: "These credentials let the site send readers to this issuer. They are shown once.",
+  })
+}

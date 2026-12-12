@@ -47,6 +47,15 @@ gitlab {
   }
 }
 
+// Optional. When this block is present, /register issues self-describing client credentials
+// and sign-in state is sealed instead of stored. The env value is v<N>:<base64url of at least 32 random bytes>.
+// previous-client-key-env is set only during a rotation, and must name a different version.
+// registration {
+//   client-key-env "PRIVATE_DOCS_LOGIN_CLIENT_KEY"
+//   previous-client-key-env "PRIVATE_DOCS_LOGIN_CLIENT_KEY_PREVIOUS"
+//   revoked "<sha256 hex of a client_id>"
+// }
+
 // Adding a relying party is another client block. No code change.
 client {
   id "cloudflare-access"

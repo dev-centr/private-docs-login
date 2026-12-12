@@ -4,6 +4,17 @@ export function bytesToBase64Url(bytes) {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "")
 }
 
+export function base64UrlToBytes(text) {
+  const value = String(text || "")
+  if (!value || /[^A-Za-z0-9_-]/.test(value)) throw new Error("invalid base64url")
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/")
+  const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4))
+  const bin = atob(padded + pad)
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i)
+  return bytes
+}
+
 export function randomId() {
   const bytes = new Uint8Array(32)
   crypto.getRandomValues(bytes)

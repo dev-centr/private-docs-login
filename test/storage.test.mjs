@@ -263,6 +263,7 @@ test("the Worker host serves discovery, JWKS, and /healthz from the deploy confi
     PRIVATE_DOCS_LOGIN_GITHUB_CLIENT_ID: "cid",
     PRIVATE_DOCS_LOGIN_GITHUB_CLIENT_SECRET: "cs",
     PRIVATE_DOCS_LOGIN_CLIENT_CLOUDFLARE_ACCESS: "rp-secret",
+    PRIVATE_DOCS_LOGIN_CLIENT_KEY: "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
   }
   const doc = await (await worker.fetch(new Request("https://login.devcentr.org/.well-known/openid-configuration"), env)).json()
   assert.equal(doc.authorization_endpoint, "https://login.devcentr.org/authorize")
@@ -289,7 +290,10 @@ test("the Worker secrets file is built from var/ and creates missing keys withou
     assert.deepEqual(built.created, ["var/signing.pem", "var/cloudflare-access-client-secret"])
     const secrets = JSON.parse(readFileSync(built.outPath, "utf8"))
     assert.equal(secrets.PRIVATE_DOCS_LOGIN_GITHUB_APP_ID, "42")
-    const runtime = await buildRuntime(parseSdl(deployConfig), secrets)
+    const runtime = await buildRuntime(parseSdl(deployConfig), {
+      ...secrets,
+      PRIVATE_DOCS_LOGIN_CLIENT_KEY: "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    })
     assert.equal(runtime.github.owner, "dev-centr")
     assert.equal(runtime.clients[0].redirectUris[0], "https://amdphreak.cloudflareaccess.com/cdn-cgi/access/callback")
     assert.deepEqual(buildWorkerSecrets(dir).created, [], "existing keys are kept, so JWKS stays stable")

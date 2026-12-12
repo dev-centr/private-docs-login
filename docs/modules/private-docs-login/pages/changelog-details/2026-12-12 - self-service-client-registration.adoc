@@ -1,0 +1,42 @@
+= 2026-12-12
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: Maintainers and readers tracking functional history of this component
+:page-usage-context: Changelog detail for self-service client registration
+:page-orig-author: name=Ryan Johnson; harness=Cursor; model=grok-4.7
+:page-last-author: name=Ryan Johnson; harness=Cursor; model=grok-4.7
+:page-last-edited: 2026-12-12
+
+== Self-service client registration
+
+A relying party used to be a `client` block in the issuer config.
+The operator chose the id, the secret, and the redirect URLs.
+A site owner could not register a static site without that edit.
+
+When the config has a `registration` block, `/register` issues credentials after GitHub sign-in.
+The page is for any static site, including one behind Cloudflare Access.
+An Antora docs site is one example.
+The issuer stores nothing about the site.
+The client secret is shown once.
+
+The client id is `v<N>.` plus base64url of a small JSON object: redirect URLs, an optional account restriction, and the issue time.
+The secret is an HMAC of that id under the client key named by `registration.client-key-env`.
+The env value is `v<N>:<base64url of at least 32 random bytes>`.
+A previous key can stay configured during a rotation, with a different version.
+A revoked id is listed as the SHA-256 hex of the client id.
+
+Static clients keep their ids, secrets, exact redirect check, and Basic or post authentication.
+If the config has no `registration` block, `/register` is absent and sign-in state is stored as before.
+
+With registration on, authorize state, authorization codes, and access tokens are AES-GCM blobs keyed from the current client key.
+A previous key still opens items sealed before a rotation.
+The store writes only used-code ids, for 5 minutes, so a code cannot be redeemed twice.
+A callback still accepts an unsealed state from the previous code, and `/token` and `/userinfo` still accept an unsealed code or access token, so a sign-in started before the deploy can finish.
+
+An organization-restricted client admits a reader only when the installed-org list includes that organization.
+The groups claim is then exactly that organization, as GitHub returned it.
+A personal client admits only the GitHub user who registered it, and does not require an organization installation.
+Both still require a verified email.
+
+Organization registration requires an active GitHub membership with role admin.
+A member who is not an owner is refused, with a link to install the app.
