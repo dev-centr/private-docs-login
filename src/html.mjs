@@ -207,7 +207,7 @@ const SETUP_ACTIONS = {
 
 // GitHub sends the reader here after an install with installation_id and setup_action. Both are
 // shown only after validation: the id must be digits, the action one of GitHub's three values.
-export function installSetupPage({ issuer = "", installationId = "", setupAction = "" } = {}) {
+export function installSetupPage({ issuer = "", installationId = "", setupAction = "", hasRegistration = false } = {}) {
   const id = /^\d{1,20}$/.test(String(installationId)) ? String(installationId) : ""
   const action = SETUP_ACTIONS[setupAction] ? setupAction : "install"
   const copy = SETUP_ACTIONS[action]
@@ -248,10 +248,13 @@ ${summary}
 <h2>Connect your team docs</h2>
 <p>An Antora site behind Cloudflare Access, or another OpenID Connect relying party, is one common setup. For Cloudflare Access:</p>
 ${steps([
-  `Ask the issuer operator at <a href="mailto:${e(SUPPORT_EMAIL)}">${e(SUPPORT_EMAIL)}</a> to register your Access callback, <span class="mono">https://&lt;team&gt;.cloudflareaccess.com/cdn-cgi/access/callback</span>. You get a client id and a client secret back.`,
+  hasRegistration && root
+    ? `Register your documentation site at <a href="${e(root)}/register">${e(root)}/register</a> to receive a client id and client secret (shown once, not stored on the issuer).`
+    : "Configure your documentation site as a client in this issuer's config, or enable self-service registration.",
   "In Cloudflare Zero Trust, add an OpenID Connect login method with these values and that client id and secret.",
-  `In the Access application for your docs, allow the OIDC claim <code>groups</code> with the value <code>github:github.com:&lt;your-organization&gt;</code>.`,
+  `In the Access application for your docs, allow the OIDC claim <code>groups</code> with the value <code>github:github.com:&lt;your-organization&gt;</code> (or <code>github:github.com:&lt;your-organization&gt;/&lt;team-slug&gt;</code> for a single GitHub team).`,
 ])}
+<p class="muted">Independent organizations are encouraged to self-host their own issuer (<code>private-docs-login github-manifest</code>) rather than sharing DevCentr's host.</p>
 ${accessFields}
 <div class="actions">
 <a class="button" href="${e(CONTRACT_DOC_URL)}">Read the setup guide</a>
@@ -305,6 +308,22 @@ ${installUrl ? `<div class="actions"><a class="button" href="${e(installUrl)}">I
   })
 }
 
+export function teamRestrictedPage({ org, team, installUrl }) {
+  return htmlResponse(403, "This site is limited to one team", `
+<h2>What to do next</h2>
+${steps([
+  `Sign in with a GitHub account that is a member of the <span class="mono">${e(org)}/${e(team)}</span> team.`,
+  "If you should have access, ask an organization owner to add you to that GitHub team.",
+  startAgain(),
+])}
+${installUrl ? `<div class="actions"><a class="button" href="${e(installUrl)}">Manage Private Docs Login</a></div>` : ""}
+<p class="muted">This site admits only members of that GitHub team after the organization has installed the app. Other teams you belong to are not sent to this site.</p>`, {
+    eyebrow: "Sign-in stopped",
+    tone: "stop",
+    lead: "Private Docs Login could not sign you in. Your GitHub user is not a member of the team this site requires.",
+  })
+}
+
 export function userRestrictedPage() {
   return htmlResponse(403, "This site is limited to one person", `
 <h2>What to do next</h2>
@@ -318,7 +337,7 @@ ${steps([
   })
 }
 
-export function registerFormPage({ error = "", kind = "org", org = "", rd = "" } = {}) {
+export function registerFormPage({ error = "", kind = "org", org = "", team = "", rd = "" } = {}) {
   const orgChecked = kind !== "user"
   return htmlResponse(error ? 400 : 200, "Register a site", `
 ${error ? `<p class="error">${e(error)}</p>` : ""}
@@ -330,6 +349,9 @@ ${error ? `<p class="error">${e(error)}</p>` : ""}
 <label class="choice"><input type="radio" name="kind" value="org"${orgChecked ? " checked" : ""}> Members of an organization</label>
 <label class="field">Organization login
 <input type="text" name="org" value="${e(org)}" autocomplete="off" spellcheck="false">
+</label>
+<label class="field">Team slug (optional — leave blank for all organization members)
+<input type="text" name="team" value="${e(team)}" autocomplete="off" spellcheck="false">
 </label>
 <label class="choice"><input type="radio" name="kind" value="user"${orgChecked ? "" : " checked"}> Only me (personal site)</label>
 </fieldset>

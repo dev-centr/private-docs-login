@@ -18,6 +18,43 @@ export function organizationsFromInstallations(body, appId) {
     .map((row) => row.account.login)
 }
 
+export function teamsFromResponse(rows, installedOrgs) {
+  const canonical = new Map()
+  for (const org of installedOrgs || []) {
+    if (org) canonical.set(String(org).toLowerCase(), String(org))
+  }
+  const seen = new Set()
+  const out = []
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const slug = row && row.slug ? String(row.slug) : ""
+    const orgLogin = row && row.organization && row.organization.login ? String(row.organization.login) : ""
+    const matchOrg = canonical.get(orgLogin.toLowerCase())
+    if (!slug || !matchOrg) continue
+    const key = `${matchOrg}/${slug}`.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(`${matchOrg}/${slug}`)
+  }
+  return out
+}
+
+export async function listInstalledTeams({ fetchImpl, apiBase, accessToken, installedOrgs }) {
+  if (!installedOrgs || installedOrgs.length === 0) return []
+  const root = apiBase.replace(/\/$/, "")
+  const headers = apiHeaders(accessToken)
+  const rows = []
+  let url = `${root}/user/teams?per_page=100`
+  for (let page = 0; page < 20 && url; page += 1) {
+    const res = await fetchImpl(url, { headers })
+    if (res.status === 403 || res.status === 404) return []
+    if (!res.ok) throw new Error(`GitHub teams responded ${res.status}`)
+    const body = await res.json()
+    if (Array.isArray(body)) rows.push(...body)
+    url = nextLink(res.headers.get("link"))
+  }
+  return teamsFromResponse(rows, installedOrgs)
+}
+
 export async function listInstalledOrganizations({ fetchImpl, apiBase, accessToken, appId }) {
   const root = apiBase.replace(/\/$/, "")
   const headers = apiHeaders(accessToken)
@@ -114,12 +151,19 @@ export function createGithubForge(options) {
         accessToken,
         appId: options.appId,
       })
+      const teams = await listInstalledTeams({
+        fetchImpl: options.fetchImpl,
+        apiBase: api,
+        accessToken,
+        installedOrgs: groups,
+      })
       return {
         subject: String(user.id),
         username: user.login || "",
         email,
         emailVerified: Boolean(email),
         groups,
+        teams,
       }
     },
   }

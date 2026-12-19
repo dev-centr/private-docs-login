@@ -3,8 +3,8 @@
 :page-audience: Organization administrators
 :page-usage-context: How-to on the Dev-Centr docs hub for installing the published GitHub App, pointing a documentation site at the issuer, and hosting an issuer
 :page-orig-author: Grok 4.7 on behalf of Ryan Johnson
-:page-last-author: name=Ryan Johnson; harness=Cursor; model=grok-4.7
-:page-last-edited: 2026-12-12
+:page-last-author: name=Ryan Johnson; harness=Antigravity; model=Gemini
+:page-last-edited: 2026-12-19
 
 ifndef::page-context-active[]
 [.page-context.page-context-lead]
@@ -36,7 +36,43 @@ It ships as its own product, with one install story, one GitHub App, and setup w
 The documentation language stays for that reason.
 An Antora site behind Cloudflare Access, or another OpenID Connect client, is one common setup, not the only one, and this issuer does not gate arbitrary web applications.
 
-== Install the published app
+External organizations should **self-host their own issuer** (Option 1).
+DevCentr runs a hosted issuer at `https://login.devcentr.org` (Option 2) primarily for DevCentr and related organizations.
+
+[cols="1,2,2",options="header"]
+|===
+| Aspect | Option 1: Self-host your own issuer (recommended) | Option 2: Hosted `login.devcentr.org` (DevCentr & related orgs)
+
+| **Trust & privacy**
+| Sign-in metadata, OAuth callbacks, and membership checks stay entirely on your domain and host.
+| Sign-in redirects and membership checks pass through DevCentr's Worker and D1 state store. Documentation traffic itself still goes straight to your site.
+
+| **Availability & blast radius**
+| Your uptime depends only on your own host and GitHub/GitLab.
+| Operated primarily for DevCentr and related orgs with no multi-tenant SLA. If `login.devcentr.org` is down or retired, every relying site stops issuing new logins.
+
+| **Setup & maintenance**
+| Clone this repository, run `private-docs-login github-manifest`, deploy Node or Cloudflare Workers, and rotate your signing key.
+| Install the published GitHub App once per org and register your site at `https://login.devcentr.org/register`. No server to run.
+
+| **Custom domain & GHES**
+| Supports your own issuer domain, GitHub Enterprise Server, and custom claims.
+| Fixed to `login.devcentr.org` and `github.com`.
+
+| **Org & GitHub Team scoping**
+| Full control over static clients, `/register`, org claims, and GitHub Team claims.
+| Supports org-scoped (`github:github.com:<org>`) and optional GitHub Team-scoped (`github:github.com:<org>/<team-slug>`) clients without exposing unrelated teams.
+
+| **Main risk**
+| Operational duty to keep the issuer running and rotate secrets.
+| Third-party trust dependency, shared outage/deprecation risk, and sign-in metadata passing through DevCentr's host.
+|===
+
+Start with <<host-the-issuer>> if you are deploying for an independent organization.
+Use <<install-the-published-app>> only for DevCentr and related organizations (or quick trials that accept Option 2's risks).
+
+[[install-the-published-app]]
+== Option 2: Install the published app (DevCentr and related orgs)
 
 An organization owner installs the published GitHub App on the organization.
 The app is named Private Docs Login.
@@ -90,7 +126,7 @@ When the issuer has a `registration` block, the person who runs a static site ca
 Any static site can use the credentials, including one behind Cloudflare Access.
 An Antora docs site is one example.
 
-The page asks who may sign in: members of a GitHub organization, or only the person registering a personal site.
+The page asks who may sign in: members of a GitHub organization, optionally restricted to a single GitHub team slug, or only the person registering a personal site.
 It asks for the site's redirect URLs, one per line.
 For Cloudflare Access the redirect URL is `https://<team>.cloudflareaccess.com/cdn-cgi/access/callback`.
 
@@ -100,7 +136,10 @@ The issuer then shows a client id and a client secret once.
 It does not keep the secret.
 Losing the secret means registering again.
 
-The result page also lists the Auth URL, Token URL, Certificate URL, and discovery URL, the scopes `openid email`, and the groups claim value the site should require (`github:github.com:<organization>` or `github:github.com:<login>`).
+The result page also lists the Auth URL, Token URL, Certificate URL, and discovery URL, the scopes `openid email`, and the groups claim value the site should require (`github:github.com:<organization>`, `github:github.com:<organization>/<team-slug>`, or `github:github.com:<login>`).
+
+For team-scoped clients, one GitHub App installation per organization covers any number of team-specific documentation sites (`eng.docs.example.org`, `security.docs.example.org`).
+The issuer queries `GET /user/teams` using the app's existing Organization members (read) permission and emits **only** the single `github:github.com:<organization>/<team-slug>` value registered for that client, so unrelated team memberships are never exposed.
 
 A static `client` block in the issuer config still works the same way.
 Registering a site does not switch a live Cloudflare Access identity provider.
@@ -146,12 +185,11 @@ A Marketplace install of the published app cannot be pointed at an issuer the or
 GitHub only calls the callback URL registered on that app, which is the publisher's host.
 Hosting an issuer means registering a separate GitHub App for that issuer.
 
-The usual arrangement is: the publisher runs the issuer, the organization installs the app, and the organization registers its documentation site as a client.
+External organizations should default to hosting their own issuer (Option 1).
+Option 2 (`https://login.devcentr.org`) is primarily for DevCentr and related organizations that accept DevCentr operating the login broker and its outage risk.
 
-You do not need your own issuer when you trust the publisher's issuer, and organization membership on your own documentation site is enough.
-If the publisher's issuer is down, every private documentation site that depends on it cannot sign readers in.
-
-== Host the issuer
+[[host-the-issuer]]
+== Option 1: Host the issuer (recommended)
 
 These commands run in a checkout of this repository, on a machine you operate, after you have decided to host the issuer.
 The command name is `private-docs-login`.
@@ -251,7 +289,8 @@ A failed Basic attempt answers `401 invalid_client` with a `WWW-Authenticate: Ba
 The ID token and `/userinfo` carry `email` and `email_verified` (always `true`), from the verified primary address on GitHub or the confirmed primary address on GitLab.
 No other address on the account is sent.
 The groups claim uses `groups-claim` (default `groups`).
-Values look like `github:github.com:example-org` and `gitlab:gitlab.com:example-group`.
+Values look like `github:github.com:example-org`, `github:github.com:example-org/team-slug`, and `gitlab:gitlab.com:example-group`.
+Dynamic `/register` clients emit **only** the single organization, team, or user claim they were registered for so no documentation site learns unrelated memberships.
 The `forge` claim is `github` or `gitlab`.
 Client id `generic-rp` is the same shape for another private documentation site.
 Adding a client does not replace an identity provider that is already in use.

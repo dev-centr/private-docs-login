@@ -1,0 +1,17 @@
+= 2026-12-19
+
+:hide-page:
+:navtree-parent: changelog.adoc
+:page-audience: Site operators and organization administrators
+:page-usage-context: Changelog detail
+:page-orig-author: name=Ryan Johnson; harness=Antigravity; model=Gemini
+:page-last-author: name=Ryan Johnson; harness=Antigravity; model=Gemini
+:page-last-edited: 2026-12-19
+
+== GitHub Team scoping and self-host-first docs
+
+* `src/github.mjs` now calls `GET /user/teams` (with the existing Organization members read permission) and keeps only teams belonging to organizations that have installed the app.
+* `src/clients.mjs`, `src/issuer.mjs`, and `src/html.mjs` add an optional GitHub team slug (`m` field on dynamic org clients). A team-scoped client emits only `github:github.com:<org>/<team-slug>`, refusing non-team members with `403` and never exposing unrelated orgs or teams.
+* Static clients emit both installed organization claims and GitHub team claims within those installed organizations.
+* `/github/setup` now links to `/register` when self-service registration is enabled instead of telling operators to email `support@devcentr.org`, and recommends self-hosting for independent organizations.
+* README, module index, and how-to docs now prioritize self-hosting (Option 1), clearly state `https://login.devcentr.org` is primarily for DevCentr and related orgs, and compare risks and tradeoffs in a table.

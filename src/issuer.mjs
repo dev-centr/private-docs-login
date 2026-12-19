@@ -1,7 +1,7 @@
 import { hostOf, parseBasicClient, pkceS256, randomId, secretsEqual, signJwt } from "./codec.mjs"
-import { mintClient, orgLoginOk, resolveClient, validateRedirectList } from "./clients.mjs"
+import { mintClient, orgLoginOk, resolveClient, teamSlugOk, validateRedirectList } from "./clients.mjs"
 import { deriveSealKeys, open, seal } from "./seal.mjs"
-import { badRedirectPage, chooserPage, connectAcceptancePage, forgeErrorPage, installSetupPage, noVerifiedEmailPage, orgRestrictedPage, pageCsp, refusalPage, registerCredentialsPage, registerFormPage, registerOwnerPage, userRestrictedPage } from "./html.mjs"
+import { badRedirectPage, chooserPage, connectAcceptancePage, forgeErrorPage, installSetupPage, noVerifiedEmailPage, orgRestrictedPage, pageCsp, refusalPage, registerCredentialsPage, registerFormPage, registerOwnerPage, teamRestrictedPage, userRestrictedPage } from "./html.mjs"
 import { assetResponse } from "./assets.mjs"
 import { memoryStore } from "./store.mjs"
 
@@ -61,6 +61,7 @@ export function createIssuer(options) {
         issuer,
         installationId: url.searchParams.get("installation_id") || "",
         setupAction: url.searchParams.get("setup_action") || "",
+        hasRegistration: Boolean(registration),
       })
     }
     if (request.method === "GET" && url.pathname === "/register") return registerPage()
@@ -98,14 +99,18 @@ export function createIssuer(options) {
     if (!registration) return json({ error: "not_found" }, 404)
     const kind = url.searchParams.get("kind") || ""
     const org = (url.searchParams.get("org") || "").trim()
+    const team = (url.searchParams.get("team") || "").trim()
     const rdText = url.searchParams.get("rd") || ""
     const lines = rdText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
-    const form = { kind: kind === "user" ? "user" : "org", org, rd: rdText }
+    const form = { kind: kind === "user" ? "user" : "org", org, team, rd: rdText }
     if (kind !== "org" && kind !== "user") {
       return registerFormPage({ ...form, error: "Choose who may sign in: members of an organization, or only you." })
     }
     if (kind === "org" && !orgLoginOk(org)) {
       return registerFormPage({ ...form, error: "Enter a GitHub organization login. Use letters, digits, and hyphens, starting with a letter or digit." })
+    }
+    if (kind === "org" && team && !teamSlugOk(team)) {
+      return registerFormPage({ ...form, error: "Enter a GitHub team slug using letters, digits, hyphens, and underscores, or leave it blank for the whole organization." })
     }
     const rd = validateRedirectList(lines)
     if (!rd) {
@@ -119,6 +124,7 @@ export function createIssuer(options) {
       p: "register",
       kind,
       org: kind === "org" ? org : "",
+      team: kind === "org" ? team : "",
       rd,
       exp: now() + REQUEST_TTL,
     })
@@ -236,14 +242,16 @@ export function createIssuer(options) {
       if (membership.status === 404 || membership.status === 403 || membership.status !== 200 || body.state !== "active" || body.role !== "admin" || !orgLogin) {
         return registerOwnerPage({ org: orgLogin || pending.org, installUrl: github.installUrl })
       }
-      acct = { t: "org", l: orgLogin, f: "github", h: "github.com" }
+      acct = { t: "org", l: orgLogin, ...(pending.team ? { m: pending.team } : {}), f: "github", h: "github.com" }
     } else if (pending.kind === "user") {
       acct = { t: "user", l: login, f: "github", h: "github.com" }
     } else {
       return json({ error: "invalid_request" }, 400)
     }
     const minted = await mintClient({ registration, rd: pending.rd, acct, now })
-    const groupsClaimValue = `github:github.com:${acct.l}`
+    const groupsClaimValue = acct.m
+      ? `github:github.com:${acct.l}/${acct.m}`
+      : `github:github.com:${acct.l}`
     return registerCredentialsPage({
       issuer,
       clientId: minted.clientId,
@@ -253,11 +261,17 @@ export function createIssuer(options) {
     })
   }
 
-  function groupsForClient(client, login, provider, names) {
+  function groupsForClient(client, login, provider, names, teamNames = []) {
     const acct = client && client.acct
     if (client && client.dynamic && acct && acct.t === "org") {
       const match = names.find((name) => String(name).toLowerCase() === String(acct.l).toLowerCase())
       if (!match) return { refuse: orgRestrictedPage({ org: acct.l, installUrl: provider.installUrl }) }
+      if (acct.m) {
+        const wanted = `${match}/${acct.m}`.toLowerCase()
+        const teamMatch = teamNames.find((entry) => String(entry).toLowerCase() === wanted)
+        if (!teamMatch) return { refuse: teamRestrictedPage({ org: match, team: acct.m, installUrl: provider.installUrl }) }
+        return { groups: [`github:${provider.host}:${teamMatch}`] }
+      }
       return { groups: [`github:${provider.host}:${match}`] }
     }
     if (client && client.dynamic && acct && acct.t === "user") {
@@ -277,7 +291,17 @@ export function createIssuer(options) {
       }
     }
     const prefix = provider.id === "github" ? "github" : "gitlab"
-    return { groups: names.map((name) => `${prefix}:${provider.host}:${name}`) }
+    const groups = names.map((name) => `${prefix}:${provider.host}:${name}`)
+    if (provider.id === "github" && Array.isArray(teamNames) && teamNames.length > 0) {
+      const seen = new Set(groups.map((value) => value.toLowerCase()))
+      for (const teamName of teamNames) {
+        const entry = `github:${provider.host}:${teamName}`
+        if (seen.has(entry.toLowerCase())) continue
+        seen.add(entry.toLowerCase())
+        groups.push(entry)
+      }
+    }
+    return { groups }
   }
 
   async function callback(url) {
@@ -299,7 +323,7 @@ export function createIssuer(options) {
       return forgeErrorPage(provider.label)
     }
     const client = await findClient(pending.clientId)
-    const decided = groupsForClient(client, login, provider, login.groups || [])
+    const decided = groupsForClient(client, login, provider, login.groups || [], login.teams || [])
     if (decided.refuse) return decided.refuse
     // Cloudflare Access names readers by email, so a sign-in without a verified primary address stops here.
     if (!login.email || login.emailVerified !== true) {

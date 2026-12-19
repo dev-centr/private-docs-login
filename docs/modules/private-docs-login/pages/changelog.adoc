@@ -4,8 +4,8 @@
 :page-audience: Maintainers and readers tracking functional history of this component
 :page-usage-context: Timeline index on the Dev-Centr docs hub; detail pages under changelog-details inherit this audience
 :page-orig-author: Ryan Johnson
-:page-last-author: name=Ryan Johnson; harness=Cursor; model=grok-4.7
-:page-last-edited: 2026-12-12
+:page-last-author: name=Ryan Johnson; harness=Antigravity; model=Gemini
+:page-last-edited: 2026-12-19
 
 ifndef::page-context-active[]
 [.page-context.page-context-lead]
@@ -17,6 +17,15 @@ Latest contributor:: {page-last-author}
 Last updated:: {page-last-edited}
 ****
 endif::[]
+
+== 2026-12-19
+
+=== GitHub Team scoping and self-host-first docs
+
+* Added optional GitHub Team scoping (`github:github.com:<org>/<team-slug>`) using the app's existing Organization members (read) permission via `GET /user/teams`. One org-level GitHub App installation can gate multiple team-specific documentation sites without exposing unrelated team memberships.
+* Updated `/github/setup` to link directly to `/register` when self-service registration is enabled (removing the outdated `support@devcentr.org` manual registration step) and recommend self-hosting for independent organizations.
+* Rewrote README, module index, and how-to docs to prioritize self-hosting (Option 1), note that `https://login.devcentr.org` is primarily for DevCentr and related organizations, and include a side-by-side pros/cons and risks table.
+* Detail: xref:changelog-details/2026-12-19 - github-teams-and-self-host-first.adoc[GitHub Team scoping and self-host-first docs].
 
 == 2026-12-12
 

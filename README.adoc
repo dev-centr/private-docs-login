@@ -3,8 +3,8 @@ ifndef::env-github[:icons: font]
 :toclevels: 2
 :toc-title:
 :sectanchors:
-:page-last-author: name=Ryan Johnson; harness=Cursor; model=grok-4.7
-:page-last-edited: 2026-12-12
+:page-last-author: name=Ryan Johnson; harness=Antigravity; model=Gemini
+:page-last-edited: 2026-12-19
 
 ifdef::env-github[]
 ++++
@@ -73,14 +73,50 @@ An Antora site behind Cloudflare Access, or another OpenID Connect client, is on
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 ++++
 
-== Install the published app
+== Choose how to run it (self-host first)
 
-An organization owner installs the published GitHub App on the organization.
-The app is named Private Docs Login.
+External organizations should **self-host their own issuer** (Option 1). DevCentr operates a hosted issuer at `https://login.devcentr.org` (Option 2) primarily for DevCentr and related organizations.
+
+[cols="1,2,2",options="header"]
+|===
+| Aspect | Option 1: Self-host your own issuer (recommended) | Option 2: Hosted `login.devcentr.org` (DevCentr & related orgs)
+
+| **Trust & privacy**
+| Sign-in metadata, OAuth callbacks, and membership checks stay entirely on your domain and host.
+| Sign-in redirects and membership checks pass through DevCentr's Worker and D1 state store (docs traffic itself still goes straight to your site).
+
+| **Availability & blast radius**
+| Your uptime depends only on your own host and GitHub/GitLab.
+| Operated primarily for DevCentr and related orgs without a multi-tenant SLA. If `login.devcentr.org` is down or retired, every relying site stops issuing new logins.
+
+| **Setup & maintenance**
+| You clone this repo, register your own GitHub App (`private-docs-login github-manifest`), deploy Node or Cloudflare Workers, and rotate your signing key.
+| Install the published GitHub App once per org and register your site at `https://login.devcentr.org/register` (no server to run).
+
+| **Custom domain & GHES**
+| Supports your own issuer domain, GitHub Enterprise Server, and custom claims.
+| Fixed to `login.devcentr.org` and `github.com`.
+
+| **Org & GitHub Team scoping**
+| Full control over static clients, `/register`, org claims, and GitHub Team claims.
+| Supports org-scoped (`github:github.com:<org>`) and optional GitHub Team-scoped (`github:github.com:<org>/<team-slug>`) clients without leaking unrelated teams.
+
+| **Main risk**
+| You are responsible for keeping the issuer running and rotating secrets.
+| Third-party trust dependency, shared outage/deprecation risk, and sign-in metadata passing through DevCentr's host.
+|===
+
+=== Option 1: Self-host your own issuer (recommended)
+
+An organization administrator hosts this repository and registers a separate GitHub App for that issuer so sign-in never leaves the organization's own host.
+See <<host-the-issuer>> below and link:https://docs.devcentr.org/tools/private-docs-login/how-to/[How to host the issuer].
+
+=== Option 2: Install the published app (DevCentr and related orgs)
+
+For DevCentr and related organizations (or quick trials using `https://login.devcentr.org`), an organization owner installs the published GitHub App named Private Docs Login once per organization.
 That installation is how the organization opts in.
 GitHub Marketplace is the public catalog for that app when GitHub lists it.
-The same opt-in is the organization's install of the app.
-You do not clone this repository, and you do not run `private-docs-login`, to install it.
+You do not clone this repository, and you do not run `private-docs-login`, to use Option 2.
 
 A GitLab group owner invites the user the issuer is configured to recognize.
 The example name is `private-docs-login`.
@@ -88,8 +124,9 @@ Guest access is enough.
 A group that has not invited that user is not named in the token.
 GitLab does not install apps onto other groups.
 
-The person who runs the documentation site then registers that site with the issuer.
-The site sends the reader to the issuer and admits them only when the token names this organization.
+The person who runs the documentation site then registers that site at `https://login.devcentr.org/register` (or in the issuer config for a self-hosted instance).
+Optionally specify a GitHub **team slug** so one org-level GitHub App installation can gate multiple team-specific private docs sites (`github:github.com:<org>/<team-slug>`) without exposing unrelated team memberships.
+The site admits readers only when the token names that organization or team.
 
 Antora does not have a playbook extension for this login.
 An Antora site is static.
@@ -137,22 +174,17 @@ That organization does not register a new GitHub App, and does not fork this rep
 
 == Run your own issuer
 
-An organization administrator may need to run their own issuer when the organization's policies require sign-in to stay on the organization's own host.
-The reasons are trust, privacy, residency, the organization's own domain, GitHub Enterprise Server, or claims the published issuer does not issue.
+An organization administrator should run their own issuer whenever sign-in must stay on the organization's own host or avoid a dependency on DevCentr.
+That covers trust, privacy, residency, the organization's own domain, GitHub Enterprise Server, availability independence, or claims a shared issuer does not issue.
 
 A Marketplace install of the published app cannot be pointed at an issuer the organization hosts.
 GitHub only calls the callback URL registered on that app, which is the publisher's host.
 Hosting an issuer means registering a separate GitHub App for that issuer.
 
-The usual arrangement is: the publisher runs the issuer, the organization installs the app, and the organization registers its documentation site as a client.
+External organizations should default to Option 1 (self-hosting).
+Option 2 (`https://login.devcentr.org`) is primarily for DevCentr and related organizations that accept DevCentr operating the login broker and its uptime risk.
 
-You do not need your own issuer when you trust the publisher's issuer, and organization membership on your own documentation site is enough.
-If the publisher's issuer is down, every private documentation site that depends on it cannot sign readers in.
-
-++++
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-++++
-
+[[host-the-issuer]]
 == Host the issuer
 
 These commands run in a checkout of this repository, on a machine you operate, after you have decided to host the issuer.

@@ -3,8 +3,8 @@
 :page-audience: Site operators
 :page-usage-context: Module home on the Dev-Centr docs hub
 :page-orig-author: Grok 4.7 on behalf of Ryan Johnson
-:page-last-author: name=Ryan Johnson; harness=Cursor; model=grok-4.7
-:page-last-edited: 2026-11-19
+:page-last-author: name=Ryan Johnson; harness=Antigravity; model=Gemini
+:page-last-edited: 2026-12-19
 
 ifndef::page-context-active[]
 [.page-context.page-context-lead]
@@ -22,7 +22,7 @@ GitHub and GitLab organization members sign in through their org's installation.
 It brokers membership for those sites.
 An Antora site behind Cloudflare Access, or another OpenID Connect relying party, is one common setup.
 
-xref:how-to.adoc[How to host the issuer] is the published article: install the GitHub App, point a documentation site at the issuer, and host an issuer when policy requires it.
+xref:how-to.adoc[How to host the issuer] compares **self-hosting your own issuer (recommended for external organizations)** with DevCentr's hosted issuer at `https://login.devcentr.org` (primarily for DevCentr and related orgs), and covers org and optional GitHub Team scoping (`github:github.com:<org>/<team-slug>`).
 
 xref:environment-variables.adoc[Environment variables] names the settings.
 Values stay out of git.

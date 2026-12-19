@@ -7,9 +7,14 @@ const MAX_CLIENT_ID = 4096
 const MAX_REDIRECTS = 10
 const MAX_REDIRECT_LEN = 2048
 const ORG_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/
+const TEAM_SLUG = /^[A-Za-z0-9](?:[A-Za-z0-9_-]{0,99})$/
 
 export function orgLoginOk(login) {
   return ORG_LOGIN.test(String(login || ""))
+}
+
+export function teamSlugOk(slug) {
+  return TEAM_SLUG.test(String(slug || ""))
 }
 
 export function validateRedirectUri(value) {
@@ -48,6 +53,10 @@ function parseAcct(acct) {
   if (typeof acct.l !== "string" || !acct.l) return null
   if (acct.f !== "github" || acct.h !== "github.com") return null
   if (acct.t === "org" && !orgLoginOk(acct.l)) return null
+  if (acct.m != null) {
+    if (acct.t !== "org" || typeof acct.m !== "string" || !teamSlugOk(acct.m)) return null
+    return { t: acct.t, l: acct.l, m: acct.m, f: "github", h: "github.com" }
+  }
   return { t: acct.t, l: acct.l, f: "github", h: "github.com" }
 }
 
