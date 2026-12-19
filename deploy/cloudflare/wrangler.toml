@@ -14,7 +14,7 @@ routes = [
 
 [[rules]]
 type = "Text"
-globs = ["**/*.sdl"]
+globs = ["**/*.kdl"]
 fallthrough = true
 
 # Created 2026-11-25. To recreate: npx wrangler@4 d1 create private-docs-login-state,

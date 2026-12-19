@@ -1,4 +1,4 @@
-// Private Docs Login. Copy to config/issuer.sdl (gitignored) and set env names.
+// Private Docs Login. Copy to config/issuer.kdl (gitignored) and set env names.
 // The listen address is where this process binds. issuer is the public URL relying parties use.
 // Neither value assumes a particular host.
 

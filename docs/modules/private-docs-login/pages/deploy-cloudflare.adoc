@@ -41,7 +41,7 @@ The signing key is a Worker secret, not generated at startup, so `/jwks` stays t
 == Files
 
 `deploy/cloudflare/wrangler.toml`:: Worker name, the `login.devcentr.org` custom domain, the D1 binding `PRIVATE_DOCS_LOGIN_STATE`, and the account that holds the devcentr.org zone. No secrets.
-`deploy/cloudflare/issuer.sdl`:: The Worker's config: issuer `https://login.devcentr.org`, GitHub App owner `dev-centr`, and the Cloudflare Access client for the `amdphreak` team. Every secret is an environment name.
+`deploy/cloudflare/issuer.kdl`:: The Worker's config: issuer `https://login.devcentr.org`, GitHub App owner `dev-centr`, and the Cloudflare Access client for the `amdphreak` team. Every secret is an environment name.
 `deploy/cloudflare/migrations/`:: The D1 table.
 `deploy/cloudflare/secrets.mjs`:: Builds `var/worker-secrets.json` for `wrangler secret bulk` from the gitignored `var/` folder. It prints names only.
 
@@ -119,7 +119,7 @@ Then give the Cloudflare Access identity provider these values:
 
 [source,shell]
 ----
-node bin/private-docs-login.mjs github-manifest --config deploy/cloudflare/issuer.sdl
+node bin/private-docs-login.mjs github-manifest --config deploy/cloudflare/issuer.kdl
 ----
 
 The command prints the owner, the GitHub form URL, and the callback and setup URLs before it starts:
@@ -143,7 +143,7 @@ Signing key::
 . Save the current public keys: `curl.exe -s https://login.devcentr.org/jwks -o var/previous-jwks.json` (plain `curl` on Linux and macOS).
 . Upload them as `PRIVATE_DOCS_LOGIN_PREVIOUS_JWKS` from `deploy/cloudflare`: `npx wrangler@4 secret put PRIVATE_DOCS_LOGIN_PREVIOUS_JWKS` with the file piped in. The value is public keys only; the issuer refuses a value with private key fields.
 . Move the old `var/signing.pem` into Bitwarden as the retired key and delete it from `var/`.
-. Change `kid` in `deploy/cloudflare/issuer.sdl` (for example `private-docs-login-2`) and commit it.
+. Change `kid` in `deploy/cloudflare/issuer.kdl` (for example `private-docs-login-2`) and commit it.
 . Run `npm run cf:secrets` (it creates the new key) and `npm run cf:deploy`.
 . After at least 24 hours, delete the previous keys: `npx wrangler@4 secret delete PRIVATE_DOCS_LOGIN_PREVIOUS_JWKS`. Tokens live 10 minutes; the extra time covers relying parties that cache `/jwks`.
 

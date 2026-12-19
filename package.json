@@ -1,5 +1,5 @@
 {
-  "name": "@dev-centr/private-docs-login",
+  "name": "@devcentr/private-docs-login",
   "version": "0.3.0",
   "private": true,
   "description": "A login provider for private documentation sites that use OpenID Connect. GitHub and GitLab org members sign in through their org's installation.",

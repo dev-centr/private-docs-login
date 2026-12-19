@@ -159,20 +159,20 @@ These commands run in a checkout of this repository, on a machine you operate, a
 They start that process, create that issuer's GitHub App, and print the GitLab application fields.
 They are not how an organization installs the published app.
 
-Copy `config/issuer.example.sdl` to `config/issuer.sdl`.
+Copy `config/issuer.example.kdl` to `config/issuer.kdl`.
 The issuer signs each login token with a private key that stays on this machine.
 You create that key file.
 `PRIVATE_DOCS_LOGIN_SIGNING_KEY_PATH` is the path to the file.
 The file format is a PKCS#8 PEM.
 The other names are in link:https://docs.devcentr.org/tools/private-docs-login/environment-variables/[Environment variables].
 
-The command name is `private-docs-login` (package `@dev-centr/private-docs-login`, file `bin/private-docs-login.mjs`).
+The command name is `private-docs-login` (package `@devcentr/private-docs-login`, file `bin/private-docs-login.mjs`).
 From this checkout, `npm link` puts that command on your PATH.
 
 [source,shell]
 ----
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out signing.pem
-private-docs-login serve --config config/issuer.sdl
+private-docs-login serve --config config/issuer.kdl
 ----
 
 This window shows the process.
@@ -191,14 +191,14 @@ The browser approval is the remaining step:
 
 [source,shell]
 ----
-private-docs-login github-manifest --config config/issuer.sdl
+private-docs-login github-manifest --config config/issuer.kdl
 ----
 
 Print this issuer's GitLab application URL and fields:
 
 [source,shell]
 ----
-private-docs-login gitlab-setup --config config/issuer.sdl
+private-docs-login gitlab-setup --config config/issuer.kdl
 ----
 
 The steps for the published app, the documentation site, and a host you operate are in link:https://docs.devcentr.org/tools/private-docs-login/how-to/[How to host the issuer].

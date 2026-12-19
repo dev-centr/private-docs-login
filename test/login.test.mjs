@@ -9,7 +9,7 @@ import { createIssuer } from "../src/issuer.mjs"
 import { createGithubForge, githubManifest, organizationsFromInstallations } from "../src/github.mjs"
 import { createGitlabForge, groupsFromMemberLists } from "../src/gitlab.mjs"
 import { describeConfig, loadRuntimeConfig } from "../src/config.mjs"
-import { parseSdl } from "../src/sdl.mjs"
+import { parseKdl } from "../src/kdl.mjs"
 import { exchangeManifestCode, manifestForm } from "../src/manifest.mjs"
 import { gitlabSetupText } from "../src/gitlab-setup.mjs"
 
@@ -131,11 +131,11 @@ test("discovery document uses the configured issuer and groups claim", async () 
 })
 
 test("config file supplies issuer and groups claim", () => {
-  const example = parseSdl(readFileSync(join(root, "..", "config", "issuer.example.sdl"), "utf8"))
+  const example = parseKdl(readFileSync(join(root, "..", "config", "issuer.example.kdl"), "utf8"))
   const described = describeConfig(example)
   assert.equal(described.issuer, "https://login.example.com")
   assert.equal(described.groupsClaim, "groups")
-  const custom = describeConfig(parseSdl("issuer \"https://issuer.example\"\ngroups-claim \"teams\"\n"))
+  const custom = describeConfig(parseKdl("issuer \"https://issuer.example\"\ngroups-claim \"teams\"\n"))
   assert.equal(custom.issuer, "https://issuer.example")
   assert.equal(custom.groupsClaim, "teams")
 })
@@ -371,7 +371,7 @@ test("the old environment prefix does not satisfy PRIVATE_DOCS_LOGIN_ names", as
   const dir = mkdtempSync(join(tmpdir(), "private-docs-login-"))
   const pemPath = join(dir, "signing.pem")
   writeFileSync(pemPath, pem)
-  const raw = parseSdl(`
+  const raw = parseKdl(`
 issuer "https://login.example.com"
 signing-key {
   pem-path-env "PRIVATE_DOCS_LOGIN_SIGNING_KEY_PATH"

@@ -5,7 +5,7 @@ import { createIssuer } from "../src/issuer.mjs"
 import { createGithubForge } from "../src/github.mjs"
 import { mintClient, resolveClient, sha256Hex, validateRedirectUri } from "../src/clients.mjs"
 import { registrationFrom } from "../src/runtime.mjs"
-import { parseSdl } from "../src/sdl.mjs"
+import { parseKdl } from "../src/kdl.mjs"
 import { memoryStore, memoryStores, sqliteExecutor, sqlStore, stateStores } from "../src/store.mjs"
 import { ASSET_URLS } from "../src/assets.mjs"
 
@@ -15,7 +15,7 @@ const REDIRECT = "https://docs.example/callback"
 const STATIC = { id: "cloudflare-access", secret: "static-secret", redirectUris: ["https://team.cloudflareaccess.com/cdn-cgi/access/callback"] }
 
 function registration(overrides = {}) {
-  return registrationFrom(parseSdl(`
+  return registrationFrom(parseKdl(`
 issuer "https://login.example.com"
 registration {
   client-key-env "CLIENT_KEY"
@@ -129,7 +129,7 @@ test("unknown version, revoked id, and bad redirects are rejected", async () => 
     rd: [REDIRECT],
     acct: { t: "user", l: "ada", f: "github", h: "github.com" },
   })
-  const unknown = registrationFrom(parseSdl(`issuer "https://login.example.com"\nregistration { client-key-env "CLIENT_KEY" }\n`), { CLIENT_KEY: KEY_V2 })
+  const unknown = registrationFrom(parseKdl(`issuer "https://login.example.com"\nregistration { client-key-env "CLIENT_KEY" }\n`), { CLIENT_KEY: KEY_V2 })
   assert.equal(await resolveClient(unknown, minted.clientId), null)
   const revoked = registration()
   revoked.revoked.add(await sha256Hex(minted.clientId))
@@ -160,11 +160,11 @@ test("credentials minted with the previous key still resolve after rotation", as
 
 test("an invalid client key names the env var and does not include the value", () => {
   assert.throws(
-    () => registrationFrom(parseSdl(`issuer "https://x"\nregistration { client-key-env "CLIENT_KEY" }\n`), { CLIENT_KEY: "not-a-key" }),
+    () => registrationFrom(parseKdl(`issuer "https://x"\nregistration { client-key-env "CLIENT_KEY" }\n`), { CLIENT_KEY: "not-a-key" }),
     (error) => error.message.includes("CLIENT_KEY") && !error.message.includes("not-a-key"),
   )
   assert.throws(
-    () => registrationFrom(parseSdl(`issuer "https://x"\nregistration { client-key-env "CLIENT_KEY"\n previous-client-key-env "PREV" }\n`), { CLIENT_KEY: KEY_V1, PREV: KEY_V1 }),
+    () => registrationFrom(parseKdl(`issuer "https://x"\nregistration { client-key-env "CLIENT_KEY"\n previous-client-key-env "PREV" }\n`), { CLIENT_KEY: KEY_V1, PREV: KEY_V1 }),
     /PREV/,
   )
 })
@@ -412,6 +412,6 @@ test("no registration block leaves runtime.registration null", async () => {
   const { buildRuntime } = await import("../src/runtime.mjs")
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
   const pem = privateKey.export({ type: "pkcs8", format: "pem" })
-  const runtime = await buildRuntime(parseSdl(`issuer "https://login.example.com"\nsigning-key { pem-env "SIGNING" }\n`), { SIGNING: pem })
+  const runtime = await buildRuntime(parseKdl(`issuer "https://login.example.com"\nsigning-key { pem-env "SIGNING" }\n`), { SIGNING: pem })
   assert.equal(runtime.registration, null)
 })

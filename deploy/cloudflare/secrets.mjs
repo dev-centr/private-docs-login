@@ -14,7 +14,7 @@ export function buildWorkerSecrets(varDir, { create = true } = {}) {
   const created = []
   const appPath = join(varDir, "github-app.json")
   if (!existsSync(appPath)) {
-    throw new Error("var/github-app.json is missing. Run private-docs-login github-manifest --config deploy/cloudflare/issuer.sdl first.")
+    throw new Error("var/github-app.json is missing. Run private-docs-login github-manifest --config deploy/cloudflare/issuer.kdl first.")
   }
   const app = JSON.parse(readFileSync(appPath, "utf8"))
   for (const field of ["id", "client_id", "client_secret"]) {

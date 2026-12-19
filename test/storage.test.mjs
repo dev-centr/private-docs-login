@@ -10,13 +10,13 @@ import { createIssuer } from "../src/issuer.mjs"
 import { createGithubForge, githubManifest, primaryVerifiedEmail } from "../src/github.mjs"
 import { createGitlabForge } from "../src/gitlab.mjs"
 import { buildRuntime, describeConfig } from "../src/runtime.mjs"
-import { parseSdl } from "../src/sdl.mjs"
+import { parseKdl } from "../src/kdl.mjs"
 import { manifestPlan } from "../src/manifest.mjs"
 import { d1Stores, memoryStore, memoryStores, sqliteStores, STATE_SCHEMA } from "../src/store.mjs"
 import { createWorker } from "../deploy/cloudflare/worker-core.mjs"
 
 const root = dirname(fileURLToPath(import.meta.url))
-const deployConfig = readFileSync(join(root, "..", "deploy", "cloudflare", "issuer.sdl"), "utf8")
+const deployConfig = readFileSync(join(root, "..", "deploy", "cloudflare", "issuer.kdl"), "utf8")
 
 function pem() {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 })
@@ -201,7 +201,7 @@ test("/healthz reports storage and does not name secrets", async () => {
 })
 
 test("JWKS publishes the current key and the previous keys after a rotation", async () => {
-  const raw = parseSdl(`
+  const raw = parseKdl(`
 issuer "https://login.example.com"
 signing-key {
   pem-env "SIGNING"
@@ -209,7 +209,7 @@ signing-key {
   kid "k2"
 }
 `)
-  const old = await buildRuntime(parseSdl(`issuer "https://login.example.com"\nsigning-key { pem-env "SIGNING"\n kid "k1" }\n`), { SIGNING: pem() })
+  const old = await buildRuntime(parseKdl(`issuer "https://login.example.com"\nsigning-key { pem-env "SIGNING"\n kid "k1" }\n`), { SIGNING: pem() })
   const runtime = await buildRuntime(raw, { SIGNING: pem(), PREVIOUS: JSON.stringify({ keys: [old.publicJwk] }) })
   const app = createIssuer({ ...runtime, issuer: runtime.issuer, clients: [] })
   const res = await app.handle(new Request("https://login.example.com/jwks"))
@@ -223,16 +223,16 @@ signing-key {
 })
 
 test("the signing key can come from PEM text, and a path-only host names the variable", async () => {
-  const raw = parseSdl(`issuer "https://login.example.com"\nsigning-key { pem-env "PRIVATE_DOCS_LOGIN_SIGNING_KEY" }\n`)
+  const raw = parseKdl(`issuer "https://login.example.com"\nsigning-key { pem-env "PRIVATE_DOCS_LOGIN_SIGNING_KEY" }\n`)
   await assert.rejects(buildRuntime(raw, {}), /PRIVATE_DOCS_LOGIN_SIGNING_KEY/)
   const runtime = await buildRuntime(raw, { PRIVATE_DOCS_LOGIN_SIGNING_KEY: pem() })
   assert.equal(runtime.publicJwk.kty, "RSA")
-  const pathOnly = parseSdl(`issuer "https://login.example.com"\nsigning-key { pem-path-env "KEY_PATH" }\n`)
+  const pathOnly = parseKdl(`issuer "https://login.example.com"\nsigning-key { pem-path-env "KEY_PATH" }\n`)
   await assert.rejects(buildRuntime(pathOnly, { KEY_PATH: "/x.pem" }), /cannot read files/)
 })
 
 test("the DevCentr deploy config is login.devcentr.org, owned by dev-centr, with no secret values", () => {
-  const raw = parseSdl(deployConfig)
+  const raw = parseKdl(deployConfig)
   assert.equal(describeConfig(raw).issuer, "https://login.devcentr.org")
   assert.equal(raw.github.owner, "dev-centr")
   assert.doesNotMatch(deployConfig, /BEGIN [A-Z ]*PRIVATE KEY/)
@@ -245,7 +245,7 @@ test("the DevCentr deploy config is login.devcentr.org, owned by dev-centr, with
 })
 
 test("the example config names dev-centr as the GitHub App owner", () => {
-  const example = parseSdl(readFileSync(join(root, "..", "config", "issuer.example.sdl"), "utf8"))
+  const example = parseKdl(readFileSync(join(root, "..", "config", "issuer.example.kdl"), "utf8"))
   assert.equal(example.github.owner, "dev-centr")
 })
 
@@ -290,7 +290,7 @@ test("the Worker secrets file is built from var/ and creates missing keys withou
     assert.deepEqual(built.created, ["var/signing.pem", "var/cloudflare-access-client-secret"])
     const secrets = JSON.parse(readFileSync(built.outPath, "utf8"))
     assert.equal(secrets.PRIVATE_DOCS_LOGIN_GITHUB_APP_ID, "42")
-    const runtime = await buildRuntime(parseSdl(deployConfig), {
+    const runtime = await buildRuntime(parseKdl(deployConfig), {
       ...secrets,
       PRIVATE_DOCS_LOGIN_CLIENT_KEY: "v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
     })

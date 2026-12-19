@@ -1,6 +1,6 @@
 // Private Docs Login as DevCentr hosts it: a Cloudflare Worker at login.devcentr.org.
 // No secrets here. Each *-env name is a Worker secret set with `wrangler secret put`.
-// The Node host keeps using config/issuer.sdl; this file is only bundled into the Worker.
+// The Node host keeps using config/issuer.kdl; this file is only bundled into the Worker.
 
 issuer "https://login.devcentr.org"
 groups-claim "groups"

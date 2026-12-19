@@ -13,7 +13,7 @@
 !test/
 !test/**
 !config/
-!config/issuer.example.sdl
+!config/issuer.example.kdl
 !docs/
 !docs/**
 !.github/
@@ -24,7 +24,7 @@
 !deploy/
 !deploy/cloudflare/
 !deploy/cloudflare/wrangler.toml
-!deploy/cloudflare/issuer.sdl
+!deploy/cloudflare/issuer.kdl
 !deploy/cloudflare/worker.mjs
 !deploy/cloudflare/worker-core.mjs
 !deploy/cloudflare/migrations/

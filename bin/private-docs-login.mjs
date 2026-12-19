@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { dirname, join } from "node:path"
 import { describeConfig, readConfigFile } from "../src/config.mjs"
-import { asList } from "../src/sdl.mjs"
+import { asList } from "../src/kdl.mjs"
 import { listenIssuer } from "../src/serve.mjs"
 import { manifestPlan, startManifestServer, writeGithubCredentials } from "../src/manifest.mjs"
 import { gitlabSetupText } from "../src/gitlab-setup.mjs"
@@ -19,15 +19,15 @@ This command runs in a checkout of this repository, on a machine that hosts the 
 Installing the published GitHub App on an organization does not use this command.
 
 Start the issuer in this window:
-  private-docs-login serve --config config/issuer.sdl
+  private-docs-login serve --config config/issuer.kdl
   This window shows the process. The listen line is the address. Ctrl+C stops it.
 
 Create the GitHub App (one approval in the browser):
-  private-docs-login github-manifest --config config/issuer.sdl
-  The DevCentr-hosted issuer uses --config deploy/cloudflare/issuer.sdl (owner dev-centr).
+  private-docs-login github-manifest --config config/issuer.kdl
+  The DevCentr-hosted issuer uses --config deploy/cloudflare/issuer.kdl (owner dev-centr).
 
 Print the GitLab application steps:
-  private-docs-login gitlab-setup --config config/issuer.sdl
+  private-docs-login gitlab-setup --config config/issuer.kdl
 
 --version prints ${version}. Environment names are listed in docs/modules/private-docs-login/pages/environment-variables.adoc.
 `
@@ -49,7 +49,7 @@ if (args.includes("--version") || args.includes("-v")) {
 }
 
 const command = args[0]
-const configPath = flag(args, "--config", process.env.PRIVATE_DOCS_LOGIN_CONFIG || "config/issuer.sdl")
+const configPath = flag(args, "--config", process.env.PRIVATE_DOCS_LOGIN_CONFIG || "config/issuer.kdl")
 
 if (command === "serve") {
   const started = await listenIssuer({ configPath, env: process.env })

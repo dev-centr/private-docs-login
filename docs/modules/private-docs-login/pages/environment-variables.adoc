@@ -28,10 +28,10 @@ On the Worker, every name above is a Worker secret, not a process variable.
 | Variable | Purpose | Required | If unset | Source
 
 | `PRIVATE_DOCS_LOGIN_CONFIG`
-| Path to the SDL config. The default path is `config/issuer.sdl`.
+| Path to the KDL config. The default path is `config/issuer.kdl`.
 | No
-| The serve command looks for `config/issuer.sdl`.
-| Local path. Copy `config/issuer.example.sdl`.
+| The serve command looks for `config/issuer.kdl`.
+| Local path. Copy `config/issuer.example.kdl`.
 
 | `PRIVATE_DOCS_LOGIN_LISTEN`
 | Bind address `host:port`, overriding the config `listen` block.

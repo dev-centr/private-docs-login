@@ -77,7 +77,7 @@ The issuer URLs and the groups claim are in <<relying-parties>>.
 Antora does not have a playbook extension for this login.
 An Antora site is static.
 The usual client in front of it is Cloudflare Access.
-The hostname and Allow policy steps are in https://docs.devcentr.org/general-knowledge/how-to/cloudflare-access-static-site/[Cloudflare Access for static sites].
+Install steps for the published GitHub App, the Access identity-provider fields, and the groups-claim allow rule are in xref:general-knowledge::reference/private-docs-login.adoc[Private Docs Login GitHub App] (draft; placeholders for the issuer URL and app slug until the published app is confirmed). The hostname and remaining Access policy steps are in https://docs.devcentr.org/general-knowledge/how-to/cloudflare-access-static-site/[Cloudflare Access for static sites].
 A public Antora site can add a link to the private or team site with https://docs.antora-supplemental.org/related-docs/[Related Docs] (`@antora-supplemental/related-docs`).
 That extension puts the link on each page of the public site.
 The link opens the private or team site.
@@ -158,7 +158,7 @@ The command name is `private-docs-login`.
 That is the package bin, and the file is `bin/private-docs-login.mjs`.
 From the checkout, `npm link` puts `private-docs-login` on your PATH.
 
-Copy `config/issuer.example.sdl` to `config/issuer.sdl`.
+Copy `config/issuer.example.kdl` to `config/issuer.kdl`.
 The issuer signs each login token with a private key that stays on this machine.
 You create that key file.
 `PRIVATE_DOCS_LOGIN_SIGNING_KEY_PATH` is the path to the file.
@@ -168,7 +168,7 @@ Other names are in xref:environment-variables.adoc[Environment variables].
 [source,shell]
 ----
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out signing.pem
-private-docs-login serve --config config/issuer.sdl
+private-docs-login serve --config config/issuer.kdl
 ----
 
 This window shows the process.
@@ -193,7 +193,7 @@ That organization does not run this command.
 
 [source,shell]
 ----
-private-docs-login github-manifest --config config/issuer.sdl
+private-docs-login github-manifest --config config/issuer.kdl
 ----
 
 The command prints the owner, the GitHub form URL, and the callback and setup URLs, and refuses to start when `github.owner` is missing or the issuer is not `https`.
@@ -219,7 +219,7 @@ That group does not create this application.
 
 [source,shell]
 ----
-private-docs-login gitlab-setup --config config/issuer.sdl
+private-docs-login gitlab-setup --config config/issuer.kdl
 ----
 
 GitLab has no GitHub App installation.

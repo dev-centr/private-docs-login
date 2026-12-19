@@ -1,6 +1,6 @@
 // Request handling for the Cloudflare Worker host. worker.mjs bundles the config text and exports
 // createWorker() as the Worker. Kept separate so Node tests can drive it with a fake D1 binding.
-import { parseSdl } from "../../src/sdl.mjs"
+import { parseKdl } from "../../src/kdl.mjs"
 import { buildRuntime } from "../../src/runtime.mjs"
 import { issuerFromRuntime } from "../../src/app.mjs"
 import { d1Stores } from "../../src/store.mjs"
@@ -15,7 +15,7 @@ export function createWorker({ config }) {
     readyFor = env
     ready = (async () => {
       if (!env.PRIVATE_DOCS_LOGIN_STATE) throw new Error("The Worker has no D1 binding named PRIVATE_DOCS_LOGIN_STATE.")
-      const runtime = await buildRuntime(parseSdl(config), env)
+      const runtime = await buildRuntime(parseKdl(config), env)
       return issuerFromRuntime(runtime, { stores: d1Stores(env.PRIVATE_DOCS_LOGIN_STATE) })
     })()
     ready.catch(() => { ready = null; readyFor = null })

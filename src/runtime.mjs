@@ -1,6 +1,6 @@
-// Runtime config from parsed SDL and an environment object. No filesystem or Node-only import, so the
+// Runtime config from parsed KDL and an environment object. No filesystem or Node-only import, so the
 // Node host and the Cloudflare Worker host build the issuer the same way.
-import { asList } from "./sdl.mjs"
+import { asList } from "./kdl.mjs"
 import { base64UrlToBytes, importSigningKey, publicJwkFromPem } from "./codec.mjs"
 
 export function describeConfig(raw) {
